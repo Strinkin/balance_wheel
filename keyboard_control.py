@@ -60,6 +60,7 @@ class KeyboardControl:
         x11.XOpenDisplay.restype = ct.c_void_p
         x11.XKeysymToKeycode.restype = ct.c_ubyte
         x11.XInternAtom.restype = ct.c_ulong
+        x11.XLookupKeysym.restype = ct.c_ulong
         display = ct.c_void_p(x11.XOpenDisplay(None))
         if not display:
             raise RuntimeError("无法连接 X11 显示器，请在图形桌面运行")
@@ -69,30 +70,47 @@ class KeyboardControl:
 
     def _listen(self, x11, display) -> None:
         try:
-            codes = {key: x11.XKeysymToKeycode(display, ord(key)) for key in "wsad "}
+            controls = "wsad "
+            codes = {x11.XKeysymToKeycode(display, ord(key)) for key in controls}
+            if 0 in codes:
+                raise RuntimeError("当前键盘布局缺少控制键")
             pid_atom = x11.XInternAtom(display, b"_NET_WM_PID", False)
             window, revert = ct.c_ulong(), ct.c_int()
-            keys = (ct.c_ubyte * 32)()
-            last_window = None
-            focused = False
-            previous = None
+            # 长按时只重复发送 KeyPress，真正松开时才发送 KeyRelease。
+            x11.XkbSetDetectableAutoRepeat(display, True, ct.byref(ct.c_int()))
+            event = (ct.c_long * 24)()  # Xlib 的 XEvent 联合体
+            event_type = ct.c_int.from_buffer(event)
+            held = set()
+            bound_window = None
             while not self._stop.wait(0.005):
-                x11.XGetInputFocus(display, ct.byref(window), ct.byref(revert))
-                if window.value != last_window:
-                    previous = None
-                    last_window = window.value
-                    focused = (window.value > 1 and
-                               _window_pid(x11, display, window, pid_atom) == os.getpid())
-                if not focused:
-                    continue
-                x11.XQueryKeymap(display, keys)
-                down = {key for key, code in codes.items()
-                        if keys[code // 8] & (1 << (code % 8))}
-                # 只处理从松开到按下的变化，长按不会重复加速。
-                if previous is not None and down != previous:
-                    self._apply(down - previous)
-                previous = down
+                if bound_window is None:
+                    x11.XGetInputFocus(display, ct.byref(window), ct.byref(revert))
+                    if window.value <= 1 or _window_pid(x11, display, window, pid_atom) != os.getpid():
+                        continue
+                    # 只在当前仿真窗口拦截普通点按，兼容 Caps Lock 和 Num Lock。
+                    for code in codes:
+                        for modifiers in (0, 2, 16, 18):
+                            x11.XGrabKey(display, code, modifiers, window, False, 1, 1)
+                    x11.XSync(display, False)
+                    bound_window = window.value
+                    print("提示：键盘控制会覆盖当前仿真窗口的 W、S、A、D 和空格快捷键，"
+                          "退出控制后恢复。", flush=True)
+
+                while x11.XPending(display):
+                    x11.XNextEvent(display, ct.byref(event))
+                    if event_type.value not in (2, 3):  # KeyPress / KeyRelease
+                        continue
+                    symbol = x11.XLookupKeysym(ct.byref(event), 0)
+                    if symbol > 127 or chr(symbol) not in controls:
+                        continue
+                    key = chr(symbol)
+                    if event_type.value == 3:
+                        held.discard(key)
+                    elif key not in held:
+                        held.add(key)
+                        self._apply({key})
         finally:
+            # 关闭专用连接会自动释放所有按键抓取，即使窗口已销毁。
             x11.XCloseDisplay(display)
 
     def stop(self) -> None:
