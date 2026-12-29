@@ -13,7 +13,9 @@ def linear_model() -> tuple[np.ndarray, np.ndarray]:
     armature, damping = 4.5e-5, 0.001
     gravity = 9.81
 
-    # 两个广义速度为质心前进速度和俯仰角速度。
+    # 计算车轮惯性需要轮轴速度，计算电机折算惯量和关节阻尼的影响需要关节角速度。
+    # 状态向量没有这两个量，因此用质心速度和俯仰角速度的线性组合表示它们。
+    # axle 和 joint 分别保存这两组系数。
     # 轮轴速度 = 质心速度 - height * 俯仰角速度。
     axle = np.array([1.0, -height])
     # 关节角速度 = 轮轴速度 / radius - 俯仰角速度。
