@@ -1,6 +1,7 @@
-"""速度 PI + 姿态 PD + 转向 PI，演示抗扰动、弧线行驶和停车。"""
+"""速度 PI + 姿态 PD + 转向 PI，用 W/S、A/D 调速，空格清零。"""
 
 import argparse
+from contextlib import ExitStack
 import math
 from pathlib import Path
 import sys
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from algorithm.CascadePID import CascadePIDController
+from keyboard_control import KeyboardControl
 from mujoco_env import MITCommand, MujocoEnv
 
 
@@ -31,20 +33,23 @@ def forward_speed(obs: dict) -> float:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--headless", action="store_true", help="关闭可视化窗口")
+    parser.add_argument("--headless", action="store_true", help="无窗口静止平衡测试，不监听键盘")
     parser.add_argument("--duration", type=float, default=99999.0, help="仿真时长（秒）")
     args = parser.parse_args()
     if not math.isfinite(args.duration) or args.duration <= 0:
         parser.error("仿真时长必须为有限正数")
 
-    # 修改这两个目标值，控制第 4 到 7 秒的运动。
-    v = 0.10  # m/s，正值前进
-    w = 0.50  # rad/s，正值左转
+    keyboard = KeyboardControl(v_step=0.05, w_step=0.1)
     controller = CascadePIDController()
     xml = ROOT / "description" / "bala2-fire-simplified.xml"
     inner_period = 1.0 / 500  # 姿态内环
     outer_period = 1.0 / 100  # 速度外环
-    with MujocoEnv(xml, render=not args.headless) as env:
+    with ExitStack() as stack:
+        env = stack.enter_context(MujocoEnv(xml, render=not args.headless))
+        if not args.headless:
+            keyboard.start()
+            stack.callback(keyboard.stop)
+            print("请选中仿真窗口。W/S 调整线速度，A/D 调整角速度，空格清零。")
         last_outer = env.reset()["time"]
         controller.reset()
         last_inner = last_outer
@@ -57,7 +62,7 @@ def main() -> None:
             if t >= args.duration:
                 break
 
-            target_speed, target_yaw_rate = (v, w) if 4.0 <= t < 7.0 else (0.0, 0.0)
+            target_speed, target_yaw_rate = keyboard.get_command()
             speed = forward_speed(obs)
             yaw_rate = float(obs["imu_gyro"][2])
             if t >= next_outer:
@@ -72,12 +77,9 @@ def main() -> None:
             pitch, pitch_rate = read_pitch(obs)
             torque = controller.compute(pitch, pitch_rate)
 
-            # 沿用 PD、PID 示例的单轮扰动力矩，方便比较三种控制器。
-            disturbance = 0.025 if 1.0 <= t < 1.5 else 0.0
             left, right = controller.wheel_torques(torque, target_yaw_rate, yaw_rate, t - last_inner)
             last_inner = t
-            env.step([MITCommand(tau_ff=left + disturbance),
-                      MITCommand(tau_ff=right + disturbance)])
+            env.step([MITCommand(tau_ff=left), MITCommand(tau_ff=right)])
 
             if t >= next_print:
                 print(f"t={t:5.3f}s  目标速度={target_speed:+.3f} m/s  "
@@ -85,7 +87,7 @@ def main() -> None:
                       f"目标角速度={target_yaw_rate:+.2f} 实际角速度={yaw_rate:+.3f} rad/s  "
                       f"目标角={math.degrees(controller.target_pitch):+6.2f}°  "
                       f"实际角={math.degrees(pitch):+6.2f}°  "
-                      f"左右力矩={left:+.5f}/{right:+.5f} N·m  扰动={disturbance:+.3f} N·m")
+                      f"左右力矩={left:+.5f}/{right:+.5f} N·m")
                 next_print += 0.1
 
             next_tick += inner_period
