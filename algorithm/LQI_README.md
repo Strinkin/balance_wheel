@@ -92,7 +92,7 @@ $$
 
 ## 5. 原来的 A、B 矩阵怎么用？
 
-先考虑定点停车，目标位置固定、目标速度为零。用 $u$ 表示每轮相同的平衡力矩，单位为 N·m。用 $A$ 表示车身自身的运动规律，$B$ 表示电机力矩对状态变化率的影响。沿用[四状态模型](PolePlacement.py)，有
+先考虑定点停车，目标位置固定、目标速度为零。用 $u$ 表示每轮相同的平衡力矩，单位为 N·m。用 $A$ 表示车身自身的运动规律，$B$ 表示电机力矩对状态变化率的影响。沿用[四状态模型](model.py)，有
 
 $$
 \dot{\mathbf e}=A\mathbf e+Bu
@@ -124,7 +124,7 @@ $$
 
 ```python
 import numpy as np
-from algorithm.PolePlacement import linear_model
+from algorithm.model import linear_model
 
 A, B = linear_model()
 A_aug = np.zeros((5, 5))

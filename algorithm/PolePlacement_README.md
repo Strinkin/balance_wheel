@@ -57,7 +57,7 @@ $$
 
 ## 3. 给车轮一个力矩，车身会怎样运动？
 
-用 $A$ 表示描述车辆自身运动的矩阵，用 $B$ 表示描述电机作用的矩阵。它们由车身质量、轮子半径等物理参数决定。[控制器](PolePlacement.py) 中的 `A, B = linear_model()` 负责计算这两个矩阵。参数和建模步骤放在文末。
+用 $A$ 表示描述车辆自身运动的矩阵，用 $B$ 表示描述电机作用的矩阵。它们由车身质量、轮子半径等物理参数决定。[控制器](PolePlacement.py) 调用[公共模型中的 linear_model()](model.py) 计算这两个矩阵。参数和建模步骤放在文末。
 
 平衡车在直立附近的运动可以用一条状态空间方程近似描述：
 
@@ -162,7 +162,7 @@ $$
 ```python
 import numpy as np
 from scipy.signal import place_poles
-from algorithm.PolePlacement import linear_model
+from algorithm.model import linear_model
 
 A, B = linear_model()
 poles = [-3, -5, -28, -55]                    # 手动设置
@@ -364,7 +364,7 @@ joint = axle / radius - np.array([0.0, 1.0])
 
 ### 读懂计算结果
 
-[linear_model()](PolePlacement.py) 按本项目参数算出的矩阵如下，显示值经过四舍五入。
+[linear_model()](model.py) 按本项目参数算出的矩阵如下，显示值经过四舍五入。
 
 $$
 A\approx\begin{bmatrix}

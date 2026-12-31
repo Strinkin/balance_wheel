@@ -60,7 +60,7 @@ $$
 \dot{\mathbf X}=A\mathbf X+Bu
 $$
 
-[上一节的 linear_model()](PolePlacement.py) 已根据车身质量、质心高度、车轮半径等算出 $A$ 和 $B$。这条方程让程序能预测给出不同的 $u$ 之后，车身会怎样运动。接下来还需要一条标准，判断哪种运动更符合我们的要求。
+[公共模型中的 linear_model()](model.py) 已根据车身质量、质心高度、车轮半径等算出 $A$ 和 $B$。这条方程让程序能预测给出不同的 $u$ 之后，车身会怎样运动。接下来还需要一条标准，判断哪种运动更符合我们的要求。
 
 ## 4. 什么是代价函数？
 
@@ -149,7 +149,7 @@ $$
 import numpy as np
 from scipy.linalg import solve_continuous_are
 from algorithm.LQR import LQRController
-from algorithm.PolePlacement import linear_model
+from algorithm.model import linear_model
 
 A, B = linear_model()
 Q = np.diag([49.0, 1.0, 2.0, 0.0025])

@@ -3,7 +3,7 @@
 import numpy as np
 from scipy.linalg import solve_continuous_are
 
-from algorithm.PolePlacement import linear_model
+from algorithm.model import linear_model
 
 
 def augmented_model() -> tuple[np.ndarray, np.ndarray]:
